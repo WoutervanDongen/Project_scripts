@@ -1,0 +1,12 @@
+#!/bin/bash
+
+cd /trinity/csbdevel/wvdongen/Bindcraft_Folder/bindcraft2_Ubiquitin/results
+
+for file in 3_Ranked/*.cif
+do
+    python3 /trinity/csbdevel/wvdongen/Scripts/Cif_to_PDB.py $file
+done
+
+mkdir 3_Ranked_PDB
+
+mv 3_Ranked/*.pdb 3_Ranked_PDB

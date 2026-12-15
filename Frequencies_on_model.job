@@ -1,0 +1,14 @@
+#!/bin/bash
+
+
+source /programs/sbgrid.shrc
+
+python3 /trinity/csbdevel/wvdongen/Scripts/Frequencies_on_model2.py \
+  --Input_folder /trinity/csbdevel/wvdongen/Bindcraft_Folder/bindcraft2_SUMO2/results/3_Ranked_PDB \
+  --Output_folder /trinity/csbdevel/wvdongen/Round1_results/SUMO2/Plots \
+  --File_name_defattr Contact_frequencies_SUMO2_round1.defattr \
+  --File_name_dict Contact_frequencies_SUMO2_round1.csv \
+  --File_name_png Contact_frequencies_SUMO2_round1.png \
+  --Last_aa 87 \
+  --Start_aa 17 
+
