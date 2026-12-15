@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import pandas as pd
 
+# This script is not yet formatted using 'Basis_robust_code.py'
 
 # -------------------------------
 # INPUT DIRECTORIES (EXAMPLE)
