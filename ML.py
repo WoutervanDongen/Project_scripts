@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 import os
 import argparse
+import json
 import seaborn as sns
 import matplotlib.pyplot as plt
 from pathlib import Path
@@ -24,6 +25,16 @@ from sklearn.preprocessing import LabelEncoder
 
 
 # Define command line arguments:
+
+def _parse_model_parameters(value):
+    try:
+        parameters = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise argparse.ArgumentTypeError(f"must be a JSON object: {exc.msg}") from exc
+    if not isinstance(parameters, dict):
+        raise argparse.ArgumentTypeError("must be a JSON object")
+    return parameters
+
 
 def _read_cmd_line_args() -> argparse.Namespace:
     # Define and parse the command line argument
@@ -62,10 +73,10 @@ def _read_cmd_line_args() -> argparse.Namespace:
         choices = ["KNN", "RandomForest"]
     )
     parser.add_argument(
-        '--max_K_neighbours',
-        help = 'Maximum number of neighbors for KNN classifier',
-        type = int,
-        default = 7
+        '--Model_parameters',
+        help = 'Optional model parameters as a JSON object',
+        type = _parse_model_parameters,
+        default = {},
     )
     return parser.parse_args()
 
@@ -114,24 +125,28 @@ def load_data(Input_path, Strategy, Mode):
         folder_strat = "strat4"
     return working_df, folder_mode, folder_strat
 
-def train_model(Input_path, Strategy, Mode, Model, max_K_neighbours):
+def train_model(Input_path, Strategy, Mode, Model, Model_parameters):
     working_df, folder_mode, folder_strat = load_data(Input_path, Strategy, Mode)
     X_ml = working_df.drop(columns=["Binding_class"])
     y_ml = working_df["Binding_class"]
     Xtrain, Xtest, ytrain, ytest = train_test_split(X_ml, y_ml, train_size=0.7, stratify=y_ml, random_state=2)
     if Model == "KNN":
-        model = KNeighborsClassifier(n_neighbors=max_K_neighbours)
+        parameters = {"n_neighbors": 7}
+        parameters.update(Model_parameters)
+        model = KNeighborsClassifier(**parameters)
         folder_model = "KNN"
     if Model == "RandomForest":
-        model = RandomForestClassifier(n_estimators=100, random_state=2)
+        parameters = {"n_estimators": 100, "random_state": 2}
+        parameters.update(Model_parameters)
+        model = RandomForestClassifier(**parameters)
         folder_model = "RF"
     model = model.fit(Xtrain, ytrain)
     predicted_labels = model.predict(Xtest)
     return model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels
 
 
-def make_cross_table(Input_data, Strategy, Mode, Model, max_K_neighbours):
-    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, max_K_neighbours)
+def make_cross_table(Input_data, Strategy, Mode, Model, Model_parameters):
+    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, Model_parameters)
     results = pd.crosstab(ytest, predicted_labels)
     if Mode == "non-binary":
         label_order = ['No', 'Very_weak', 'Weak', 'Moderate']
@@ -146,9 +161,9 @@ def make_cross_table(Input_data, Strategy, Mode, Model, max_K_neighbours):
     #roc_graph = model_roc.plot()
     return ct_results, class_f1, macro_f1
 
-def make_heatmap(Input_data, Strategy, Mode, Model, max_K_neighbours):
-    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, max_K_neighbours)
-    ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, max_K_neighbours)
+def make_heatmap(Input_data, Strategy, Mode, Model, Model_parameters):
+    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, Model_parameters)
+    ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, Model_parameters)
     if Mode == "non-binary":
         label_order = ['No', 'Very_weak', 'Weak', 'Moderate']
     if Mode == "binary":
@@ -160,7 +175,7 @@ def make_heatmap(Input_data, Strategy, Mode, Model, max_K_neighbours):
     plt.xlabel('predicted label')
     plt.ylabel('true label')
     if Model == "KNN":
-        title = f"Strategy={Strategy} ({max_K_neighbours} neighbors) \n Macro-F1={macro_f1:.2f}"
+        title = f"Strategy={Strategy} ({model.get_params()['n_neighbors']} neighbors) \n Macro-F1={macro_f1:.2f}"
     else:
         title = f"Strategy={Strategy} \n Macro-F1={macro_f1:.2f}"
     plt.title(title)
@@ -168,8 +183,8 @@ def make_heatmap(Input_data, Strategy, Mode, Model, max_K_neighbours):
     return heatmap_fig
 
 
-def make_permutation_importance(Input_data, Strategy, Mode, Model, max_K_neighbours):
-    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, max_K_neighbours)
+def make_permutation_importance(Input_data, Strategy, Mode, Model, Model_parameters):
+    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, Model_parameters)
     importance = permutation_importance(
         model,
         Xtest,
@@ -214,7 +229,7 @@ def make_permutation_importance(Input_data, Strategy, Mode, Model, max_K_neighbo
     plt.setp(ax.get_xticklabels(), ha="right")
     plt.grid(axis="y", linestyle="--", alpha=0.7)
     if Model == "KNN":
-        title = f"Strategy={Strategy} ({max_K_neighbours} neighbors) \n Macro-F1={macro_f1:.2f}"
+        title = f"Strategy={Strategy} ({model.get_params()['n_neighbors']} neighbors) \n Macro-F1={macro_f1:.2f}"
     else:
         title = f"Strategy={Strategy} \n Macro-F1={macro_f1:.2f}"
     plt.title(title)
@@ -225,9 +240,9 @@ def make_permutation_importance(Input_data, Strategy, Mode, Model, max_K_neighbo
 #--------------------------------
 # When run in the command line, this functions are called with the command line arguments:
 
-def main(Input_data, Output_dir, Strategy, Mode, Model, max_K_neighbours):
+def main(Input_data, Output_dir, Strategy, Mode, Model, Model_parameters):
     working_df, folder_mode, folder_strat = load_data(Input_data, Strategy, Mode)
-    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, max_K_neighbours)
+    model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels = train_model(Input_data, Strategy, Mode, Model, Model_parameters)
    
     output_folder = Path(Output_dir) / folder_model / folder_mode / folder_strat
     os.makedirs(output_folder, exist_ok=True)
@@ -237,10 +252,12 @@ def main(Input_data, Output_dir, Strategy, Mode, Model, max_K_neighbours):
     os.makedirs(output_folder / "importance_png", exist_ok=True)
 
     if Model == "KNN":
-        for i in range(2,max_K_neighbours+1):
-            ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, i)
-            heatmap_fig = make_heatmap(Input_data, Strategy, Mode, Model, i)
-            pi_df, pi_plot = make_permutation_importance(Input_data, Strategy, Mode, Model, i)
+        for i in range(2, model.get_params()["n_neighbors"]+1):
+            iteration_parameters = Model_parameters.copy()
+            iteration_parameters["n_neighbors"] = i
+            ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, iteration_parameters)
+            heatmap_fig = make_heatmap(Input_data, Strategy, Mode, Model, iteration_parameters)
+            pi_df, pi_plot = make_permutation_importance(Input_data, Strategy, Mode, Model, iteration_parameters)
 
             output_path_ct = output_folder / "cross_tables" / f"Neighbour_nr={i}.tsv"
             output_path_heatmap = output_folder / "heatmap" / f"Neighbour_nr={i}_heatmap.png"
@@ -257,9 +274,9 @@ def main(Input_data, Output_dir, Strategy, Mode, Model, max_K_neighbours):
             print(f"Completed KNN analysis for {i} neighbors. Results saved in {output_folder}/")
 
     if Model == "RandomForest":
-        ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, max_K_neighbours)
-        heatmap_fig = make_heatmap(Input_data, Strategy, Mode, Model, max_K_neighbours)
-        pi_df, pi_plot = make_permutation_importance(Input_data, Strategy, Mode, Model, max_K_neighbours)
+        ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, Model_parameters)
+        heatmap_fig = make_heatmap(Input_data, Strategy, Mode, Model, Model_parameters)
+        pi_df, pi_plot = make_permutation_importance(Input_data, Strategy, Mode, Model, Model_parameters)
 
         output_path_ct = output_folder / "cross_tables" / "RandomForest_ct.tsv"
         output_path_heatmap = output_folder / "heatmap" / "RandomForest_heatmap.png"
@@ -279,7 +296,7 @@ def maincli() -> None:
     args = _read_cmd_line_args()
     if not os.path.isfile(args.Input_path):
         raise SystemExit("[ERROR] The path input does not lead to a valid file")
-    main(args.Input_path, args.Output_dir, args.Strategy, args.Mode, args.Model, args.max_K_neighbours)
+    main(args.Input_path, args.Output_dir, args.Strategy, args.Mode, args.Model, args.Model_parameters)
 
 
 if __name__ == "__main__":
