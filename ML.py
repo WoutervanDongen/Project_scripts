@@ -56,7 +56,7 @@ def _read_cmd_line_args() -> argparse.Namespace:
         help = 'Strategy for training on data, consult README.MD',
         type = int,
         default = 3,
-        choices = [1, 2, 3, 4]
+        choices = [1, 2, 3, 4, 5]
     )
     parser.add_argument(
         '--Mode',
@@ -123,6 +123,15 @@ def load_data(Input_path, Strategy, Mode):
         ml_normalised_to_bsa.loc[:, Other_haddock_columns] = (ml_normalised_to_bsa[Other_haddock_columns].div(ml_normalised_to_bsa["bsa"], axis=0))
         working_df = ml_normalised_to_bsa
         folder_strat = "strat4"
+    if Strategy == 5:
+        ml_clean_phys = used_df.drop(
+            columns=[col for col in used_df.columns if col.endswith(("ranking"))])
+        ml_clean_phys = ml_clean_phys.drop(
+            columns=[col for col in ml_clean_phys.columns if col.startswith(("1_", "2_"))])
+        ml_clean_phys = ml_clean_phys.drop(columns=["Design_amount", "Ranking_sum"])
+        ml_clean_phys = ml_clean_phys.drop(columns=ml_clean_phys.columns[4:14])
+        working_df = ml_clean_phys
+        folder_strat = "strat5"
     return working_df, folder_mode, folder_strat
 
 def train_model(Input_path, Strategy, Mode, Model, Model_parameters):
@@ -175,9 +184,9 @@ def make_heatmap(Input_data, Strategy, Mode, Model, Model_parameters):
     plt.xlabel('predicted label')
     plt.ylabel('true label')
     if Model == "KNN":
-        title = f"Strategy={Strategy} ({model.get_params()['n_neighbors']} neighbors) \n Macro-F1={macro_f1:.2f}"
+        title = f"{folder_model}, Strategy={Strategy} ({model.get_params()['n_neighbors']} neighbors) \n Macro-F1={macro_f1:.2f}"
     else:
-        title = f"Strategy={Strategy} \n Macro-F1={macro_f1:.2f}"
+        title = f"{folder_model}, Strategy={Strategy} \n Macro-F1={macro_f1:.2f}"
     plt.title(title)
     heatmap_fig = ax.figure
     return heatmap_fig
@@ -229,9 +238,9 @@ def make_permutation_importance(Input_data, Strategy, Mode, Model, Model_paramet
     plt.setp(ax.get_xticklabels(), ha="right")
     plt.grid(axis="y", linestyle="--", alpha=0.7)
     if Model == "KNN":
-        title = f"Strategy={Strategy} ({model.get_params()['n_neighbors']} neighbors) \n Macro-F1={macro_f1:.2f}"
+        title = f"{folder_model}, Strategy={Strategy} ({model.get_params()['n_neighbors']} neighbors) \n Macro-F1={macro_f1:.2f}"
     else:
-        title = f"Strategy={Strategy} \n Macro-F1={macro_f1:.2f}"
+        title = f"{folder_model}, Strategy={Strategy} \n Macro-F1={macro_f1:.2f}"
     plt.title(title)
     pi_plot.tight_layout()
     return pi_df, pi_plot
