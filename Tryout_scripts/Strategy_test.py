@@ -2,6 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn import svm
 from sklearn.model_selection import train_test_split
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import f1_score
@@ -32,4 +33,19 @@ ml_clean_phys = ml_clean_phys.drop(columns=ml_clean_phys.columns[4:14])
 
 
 #print(ml_clean_phys.columns.get_loc("Helicity"))
-print(ml_clean_phys.columns)
+#print(ml_clean_phys.columns)
+
+working_df = ml_clean_phys
+X_ml = working_df.drop(columns=["Binding_class"])
+y_ml = working_df["Binding_class"]
+Xtrain, Xtest, ytrain, ytest = train_test_split(X_ml, y_ml, train_size=0.7, stratify=y_ml, random_state=2)
+
+parameters = {"C": 1.0, "kernel": "rbf", "random_state": 2}
+#parameters.update(Model_parameters)
+model = svm.SVC(**parameters)
+folder_model = "SVM"
+model = model.fit(Xtrain, ytrain)
+predicted_labels = model.predict(Xtest)
+
+results = pd.crosstab(ytest, predicted_labels)
+print(results)

@@ -22,6 +22,8 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.preprocessing import LabelEncoder
 
+from sklearn import svm
+
 
 
 # Define command line arguments:
@@ -70,7 +72,7 @@ def _read_cmd_line_args() -> argparse.Namespace:
         help = 'Choose the model to use for training: KNN or RandomForest',
         type = str,
         required = True,
-        choices = ["KNN", "RandomForest"]
+        choices = ["KNN", "RandomForest", "SVM"]
     )
     parser.add_argument(
         '--Model_parameters',
@@ -149,6 +151,11 @@ def train_model(Input_path, Strategy, Mode, Model, Model_parameters):
         parameters.update(Model_parameters)
         model = RandomForestClassifier(**parameters)
         folder_model = "RF"
+    if Model == "SVM":
+        parameters = {"C": 1.0, "kernel": "linear", "random_state": 2}
+        parameters.update(Model_parameters)
+        model = svm.SVC(**parameters)
+        folder_model = "SVM"
     model = model.fit(Xtrain, ytrain)
     predicted_labels = model.predict(Xtest)
     return model, folder_model, Xtrain, Xtest, ytrain, ytest, predicted_labels
@@ -300,6 +307,25 @@ def main(Input_data, Output_dir, Strategy, Mode, Model, Model_parameters):
         plt.close(heatmap_fig)
         plt.close(pi_plot)
         print(f"Completed Random Forest analysis. Results saved in {output_folder}/")
+
+    if Model == "SVM":
+        ct_results, class_f1, macro_f1 = make_cross_table(Input_data, Strategy, Mode, Model, Model_parameters)
+        heatmap_fig = make_heatmap(Input_data, Strategy, Mode, Model, Model_parameters)
+        pi_df, pi_plot = make_permutation_importance(Input_data, Strategy, Mode, Model, Model_parameters)
+
+        output_path_ct = output_folder / "cross_tables" / "SVM_ct.tsv"
+        output_path_heatmap = output_folder / "heatmap" / "SVM_heatmap.png"
+        output_path_importance = output_folder / "importance" / "SVM_importance.tsv"
+        output_path_importance_png = output_folder / "importance_png" / "SVM_importance.png"
+
+        ct_results.to_csv(output_path_ct, sep="\t", index=True, index_label="Classes", header=True)
+        heatmap_fig.savefig(output_path_heatmap, dpi=300)
+        pi_df.to_csv(output_path_importance, sep="\t", index=False)
+        pi_plot.savefig(output_path_importance_png, dpi=300)
+
+        plt.close(heatmap_fig)
+        plt.close(pi_plot)
+        print(f"Completed SVM analysis. Results saved in {output_folder}/")
 
 def maincli() -> None:
     args = _read_cmd_line_args()
